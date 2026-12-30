@@ -1,0 +1,497 @@
+/* PPERP 檢驗畫面的樣式
+   照 docs/ui-style.md（展示頁和手機畫面共用）：
+   ─ 手機原生 App 的樣子：系統淺灰底、白色圓角卡片、0.5px 分隔線、32px 大標題
+   ─ 只有一個主色深綠，用在按鈕、開關、連結；狀態色只用在標籤和提示
+   ─ 字級四級 20／17／15／13，大標題 32 是唯一例外；粗細只用 400、600，大標題 700
+   ─ 間距：頁面左右 16（電腦 32）、區塊之間 20、卡片內距 16、清單列 11×16 */
+:root {
+  color-scheme: light dark;
+  --canvas: #f2f2f7;
+  --bg: #ffffff;
+  --bg2: #ffffff;
+  --soft: rgb(118 118 128 / .12);
+  --ink: #000000;
+  --mute: rgb(60 60 67 / .78);
+  --ter: rgb(60 60 67 / .3);
+  --line: rgb(60 60 67 / .29);
+  --press: #d1d1d6;
+  --pri: #0f5c43;
+  --on: #ffffff;
+  --prisoft: rgb(15 92 67 / .1);
+  --ok: #1f7a3a;
+  --okbg: rgb(52 199 89 / .14);
+  --warn: #9a4a00;
+  --warnbg: rgb(255 149 0 / .15);
+  --bad: #d70015;
+  --badbg: rgb(255 59 48 / .12);
+  --thumb: #ffffff;
+  --switch-off: #e9e9eb;
+  --bar: #f9f9f9;
+  --font: -apple-system, "PingFang TC", "PingFang SC", "Microsoft JhengHei", sans-serif;
+  --f1: 20px; --f2: 17px; --f3: 15px; --f4: 13px; --lt: 32px;
+  --ease: cubic-bezier(.32, .72, 0, 1);
+}
+/* 深色模式：跟著手機設定。用媒體查詢而不用 light-dark()，iOS 17.4 以前的 Safari 也看得到顏色 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #000000;
+    --bg: #1c1c1e;
+    --bg2: #2c2c2e;
+    --soft: rgb(118 118 128 / .24);
+    --ink: #ffffff;
+    --mute: rgb(235 235 245 / .64);
+    --ter: rgb(235 235 245 / .3);
+    --line: rgb(84 84 88 / .65);
+    --press: #3a3a3c;
+    --pri: #5cc79a;
+    --on: #062018;
+    --prisoft: rgb(92 199 154 / .16);
+    --ok: #30d158;
+    --okbg: rgb(48 209 88 / .18);
+    --warn: #ff9f0a;
+    --warnbg: rgb(255 159 10 / .18);
+    --bad: #ff453a;
+    --badbg: rgb(255 69 58 / .2);
+    --thumb: #636366;
+    --switch-off: #39393d;
+    --bar: #161617;
+  }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --bar: rgb(249 249 249 / .8) }
+  @media (prefers-color-scheme: dark) { :root { --bar: rgb(22 22 23 / .78) } }
+}
+
+* { box-sizing: border-box; min-width: 0 }
+html, body { margin: 0; background: var(--canvas) }
+html { scroll-padding: 64px 0 120px }
+body {
+  color: var(--ink);
+  font: 400 var(--f2)/1.41 var(--font);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+  overflow-wrap: break-word;
+  accent-color: var(--pri);
+  caret-color: var(--pri);
+}
+::selection { background: var(--prisoft) }
+h1, h2, p, ul { margin: 0 }
+b { font-weight: 600 }
+button { font: inherit; color: inherit; touch-action: manipulation }
+:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+.icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+.stack { display: flex; flex-direction: column; gap: 12px }
+
+/* 示範資料的提示列 */
+.demo { margin: 0; padding: calc(6px + env(safe-area-inset-top, 0px)) 16px 6px; font-size: var(--f4); line-height: 1.4; text-align: center; color: var(--pri); background: var(--prisoft) }
+
+/* ── 上方導覽列：剛進頁面和底色一樣；往下捲 36px 變毛玻璃，中間淡入標題 ── */
+.nav {
+  position: sticky; top: 0; z-index: 5;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--canvas);
+  border-bottom: .5px solid transparent;
+  transition: background-color .2s, border-color .2s;
+}
+.nav.solid {
+  background: var(--bar);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px); backdrop-filter: saturate(1.8) blur(20px);
+  border-bottom-color: var(--line);
+}
+.nav-in { position: relative; display: flex; align-items: center; justify-content: space-between; max-width: 640px; margin: 0 auto; min-height: 48px; padding: 0 8px }
+.nav-title {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -40%);
+  max-width: calc(100% - 200px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--f2); font-weight: 600; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s;
+}
+.nav.solid .nav-title { opacity: 1; transform: translate(-50%, -50%) }
+.nav-side { display: flex; min-width: 44px }
+.nav-right { justify-content: flex-end }
+.nav-btn {
+  display: inline-flex; align-items: center; gap: 2px; min-height: 44px; min-width: 44px; padding: 0 8px;
+  border: 0; background: none; color: var(--pri); font-size: var(--f2); cursor: pointer;
+}
+.nav-btn .icon { width: 26px; height: 26px; stroke-width: 2.2; margin-left: -6px }
+.nav-btn:active { opacity: .7 }
+.brand-mark { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; font-size: var(--f2); font-weight: 600; white-space: nowrap; transition: opacity .2s }
+.mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: var(--pri); color: var(--on) }
+.mark .icon { width: 16px; height: 16px; stroke-width: 2.4 }
+.nav.solid .brand-mark { opacity: 0 }
+.back-l { max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.who { position: relative; font-size: var(--f3); max-width: 44vw; padding-right: 22px }
+.who::after { content: ""; position: absolute; right: 8px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg) }
+.who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+
+/* 離線：頁面頂端橘底橘字橫條 */
+.offline { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px 16px; font-size: var(--f4); line-height: 1.4; color: var(--warn); background: var(--warnbg) }
+.offline .icon { width: 16px; height: 16px }
+
+/* ── 頁面 ── */
+.page {
+  max-width: 640px; margin: 0 auto;
+  padding: 4px 16px calc(40px + env(safe-area-inset-bottom, 0px));
+  display: flex; flex-direction: column; gap: 20px;
+}
+.page.with-bar { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)) }
+
+/* 大標題區：32px 粗體，右邊「說明」；下面一句 15px 灰字；再下面搜尋列 */
+.intro { display: flex; flex-direction: column }
+.intro-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px }
+.intro h1 { hyphens: auto; font-size: var(--lt); line-height: 1.2; font-weight: 700; letter-spacing: .01em; overflow-wrap: anywhere }
+.intro-s { margin-top: 4px; font-size: var(--f3); line-height: 1.4; color: var(--mute) }
+
+/* 換頁：往下一層從右邊推入，返回從左邊推入 */
+.screen.push .page { animation: push .38s var(--ease) both }
+/* 第一次打開不做動畫 */
+.screen.pop .page { animation: pop .38s var(--ease) both }
+@keyframes push { from { opacity: 0; transform: translateX(32px) } }
+@keyframes pop { from { opacity: 0; transform: translateX(-32px) } }
+
+/* ── 卡片與清單：白底圓角 12，標題放在卡片裡第一行 ── */
+.card, .group-body { background: var(--bg); border-radius: 12px; overflow: hidden }
+.card { padding: 16px }
+.group-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 16px 4px }
+.group-h h2 { font-size: var(--f2); font-weight: 600 }
+.group-h span { font-size: var(--f4); color: var(--mute) }
+.group-h .all-ok { color: var(--ok) }
+.group-f { margin: 8px 16px 0; font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+.group-body > * { position: relative }
+.group-body > * + *::before {
+  content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--line); pointer-events: none;
+}
+.group-body > .group-h + *::before, .group-body > .pad::before { display: none }
+.group-body > .person + .person::before { left: 60px }
+
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 44px; padding: 11px 16px; font-size: var(--f2); width: 100%; text-align: left;
+}
+.row-l { flex: 1 }
+.row-l { overflow-wrap: anywhere }
+.row-v { flex: 0 1 auto; max-width: 50%; color: var(--mute); text-align: right; overflow-wrap: anywhere }
+.row-v.strong { color: var(--ink); font-weight: 600; white-space: nowrap }
+.row small { display: block; font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+.row-btn, .item { border: 0; background: none; cursor: pointer; transition: background-color .3s }
+.row-btn:active, .item:active { background: var(--press); transition: none }
+.toggle-row { padding-top: 6px; padding-bottom: 6px; cursor: pointer }
+/* 清單列右邊的 > 箭頭：8px、粗 2px */
+.go { flex: none; width: 8px; height: 8px; margin: 0 4px 0 2px; border: solid var(--ter); border-width: 2px 2px 0 0; transform: rotate(45deg) }
+.pad { padding: 8px 16px 16px }
+.pad-note { margin-top: 8px; font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+.pad-note.bad { color: var(--bad) }
+.pad-note.count { text-align: right }
+.prose { display: flex; flex-direction: column; gap: 10px; font-size: var(--f3); line-height: 1.5 }
+
+/* 頭像 */
+.avatar { display: grid; place-items: center; flex: none; border-radius: 50%; background: var(--prisoft); color: var(--pri); font-weight: 600 }
+.avatar.sm { width: 32px; height: 32px; font-size: var(--f3) }
+.avatar.lg { width: 64px; height: 64px; font-size: var(--f1) }
+.person { gap: 12px; padding-top: 8px; padding-bottom: 8px }
+.person-t { flex: 1; display: flex; flex-direction: column }
+
+/* 待檢清單的一列 */
+.item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 16px; text-align: left }
+.item-main { flex: 1; display: flex; flex-direction: column; gap: 2px }
+.item-t { display: flex; justify-content: space-between; align-items: baseline; gap: 12px }
+.item-t b { font-weight: 600; overflow-wrap: anywhere }
+.qty { flex: none; font-size: var(--f3); color: var(--mute); white-space: nowrap }
+.item-s { font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+/* 手機版清單排緊一點：兩行，第二行是批號、供應商、收貨時間；Date Code 只在電腦版的寬欄位顯示 */
+.item { padding-top: 9px; padding-bottom: 9px }
+.item-dc { display: none }
+.item.current { background: var(--prisoft) }
+.item.current .item-t b { color: var(--pri) }
+
+/* ── 專業介面：數字看板、左清單右明細 ── */
+.stack-20 { display: flex; flex-direction: column; gap: 20px }
+.split-l { display: flex; flex-direction: column; gap: 12px }
+.split-l .search { margin-top: 0 }
+.kpis-wrap { display: flex; flex-direction: column; gap: 8px }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.kpi {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 76px; padding: 12px;
+  border: 0; border-radius: 10px; background: var(--soft); text-align: left; cursor: pointer; transition: opacity .15s;
+}
+.kpi b { font-size: var(--f1); line-height: 1.3; font-weight: 600; color: var(--pri); white-space: nowrap }
+.kpi b small { font-size: var(--f4); font-weight: 400; color: var(--mute) }
+.kpi span { font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+.kpi.risk b { color: var(--bad) }
+.kpi:active { opacity: .7 }
+.kpi[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px var(--pri) }
+.kpi.risk[aria-pressed=true] { box-shadow: inset 0 0 0 1.5px var(--bad) }
+.kpi-zero { font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+
+/* 放在右欄的明細：標題 20px，不是頁面大標題 */
+.detail { display: flex; flex-direction: column; gap: 20px }
+.intro.small h2 { font-size: var(--f1); line-height: 1.3; font-weight: 600; overflow-wrap: anywhere }
+.detail .done h2 { font-size: var(--f1); font-weight: 600 }
+
+/* 狀態標籤 */
+.badge { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: var(--f4); line-height: 1.4; background: var(--soft); color: var(--mute); white-space: nowrap }
+.badge.ok { background: var(--okbg); color: var(--ok) }
+.badge.warn { background: var(--warnbg); color: var(--warn) }
+.badge.bad { background: var(--badbg); color: var(--bad) }
+
+/* 搜尋列：灰底、圓角 10、高 44，左邊放大鏡 */
+.search {
+  display: flex; align-items: center; gap: 6px; margin-top: 12px;
+  min-height: 44px; padding: 0 4px 0 10px; border-radius: 10px; background: var(--soft); color: var(--mute);
+}
+.search .icon { width: 18px; height: 18px }
+.search input {
+  flex: 1; min-height: 44px; border: 0; background: none; color: var(--ink);
+  font: inherit; font-size: var(--f2); -webkit-appearance: none; appearance: none;
+}
+.search input::-webkit-search-cancel-button { display: none }
+.search input::placeholder { color: var(--mute) }
+.search input:focus { outline: none }
+.search:focus-within { box-shadow: inset 0 0 0 1.5px var(--pri) }
+.search-x { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--mute); cursor: pointer }
+.search-x .icon { width: 16px; height: 16px }
+
+/* 下拉重新整理 */
+.ptr { display: grid; place-items: end center; overflow: hidden; padding-bottom: 8px; font-size: var(--f4); color: var(--mute) }
+
+.foot { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: var(--f4); color: var(--mute) }
+.link { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--pri); font-size: var(--f4); cursor: pointer }
+.link.big { font-size: var(--f2); padding: 0 0 0 8px }
+.link.strong { font-size: var(--f2); font-weight: 600 }
+.link:active { opacity: .7 }
+.link:disabled { opacity: .35 }
+
+/* ── 輸入框：灰底、沒有外框、圓角 10、高 44；聚焦深綠內框，格式錯紅色內框 ── */
+.input-field { display: flex; flex-direction: column; gap: 6px }
+.input-l { font-size: var(--f4); line-height: 1.4; color: var(--mute) }
+.input {
+  width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: var(--soft); color: var(--ink); font: inherit; font-size: var(--f2);
+  -webkit-appearance: none; appearance: none;
+}
+.input::placeholder { color: var(--mute) }
+.input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--pri) }
+.input[aria-invalid=true] { box-shadow: inset 0 0 0 1.5px var(--bad) }
+.input.area { min-height: 92px; padding: 10px 12px; resize: none; line-height: 1.41 }
+.input.select {
+  padding-right: 36px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 16px;
+}
+.input[type=number] { -moz-appearance: textfield }
+.input-wrap { position: relative; display: block }
+.input-wrap .input { padding-right: 52px }
+.input-btn { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; color: var(--mute); cursor: pointer }
+.input-btn .icon { width: 20px; height: 20px }
+.input-unit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--mute); pointer-events: none }
+.form { display: flex; flex-direction: column; gap: 16px }
+
+/* 常用原因 */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+.chip { position: relative; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: var(--soft); color: var(--ink); font-size: var(--f4); cursor: pointer }
+.chip::after { content: ""; position: absolute; inset: -4px -2px }  /* 看起來 36px，按得到的範圍 44px */
+.chip:active { background: var(--prisoft); color: var(--pri) }
+
+/* ── 按鈕：主要深綠實心（一個畫面一顆）；一般灰底綠字；危險灰底紅字 ── */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; min-height: 50px; padding: 8px 16px; border: 0; border-radius: 12px; text-align: center; line-height: 1.3;
+  background: var(--pri); color: var(--on); font-size: var(--f2); font-weight: 600; cursor: pointer;
+  transition: opacity .15s;
+}
+.btn:active:not(:disabled) { opacity: .7 }
+.btn:disabled { opacity: .35; cursor: not-allowed }
+.btn.plain { background: var(--soft); color: var(--pri) }
+.btn.danger { background: var(--soft); color: var(--bad); font-weight: 400 }
+.btn.small { width: auto; min-height: 44px; padding: 0 20px; border-radius: 10px }
+.hints { padding: 0 16px; font-size: var(--f4); line-height: 1.4; color: var(--mute); list-style: none }
+.hints li + li { margin-top: 2px }
+
+/* 底部固定的送出列（毛玻璃） */
+.bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+  background: var(--bar);
+  -webkit-backdrop-filter: saturate(1.8) blur(20px); backdrop-filter: saturate(1.8) blur(20px);
+  border-top: .5px solid var(--line);
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.bar { transition: transform .25s var(--ease), visibility .25s }
+.bar.away { transform: translateY(110%); visibility: hidden }
+.bar-in { max-width: 608px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px }
+.bar-hint { font-size: var(--f4); line-height: 1.4; color: var(--mute); text-align: center }
+
+/* ── 開關 51×31 ── */
+.switch {
+  position: relative; flex: none; width: 51px; height: 31px; padding: 0; border: 0; border-radius: 16px;
+  background: var(--switch-off); cursor: pointer; transition: background-color .25s;
+}
+.switch::after { content: ""; position: absolute; inset: -7px -4px }
+.switch .knob {
+  position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 14px;
+  background: #fff; box-shadow: 0 3px 8px rgb(0 0 0 / .15), 0 1px 1px rgb(0 0 0 / .16);
+  transition: transform .3s var(--ease), width .15s;
+}
+.switch:active .knob { width: 31px }
+.switch[aria-checked=true] { background: var(--pri) }
+.switch[aria-checked=true] .knob { transform: translateX(20px) }
+.switch[aria-checked=true]:active .knob { transform: translateX(16px) }
+
+/* ── 分段控制：灰底圓角 9，每段 40，選中那段白色滑塊（深色 #636366）加淡陰影、粗體 ── */
+.seg {
+  position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: 2px; border-radius: 9px; background: var(--soft);
+}
+.seg-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px;
+  width: calc((100% - 4px) / var(--n));
+  transform: translateX(calc(var(--i) * 100%));
+  border-radius: 7px; background: var(--thumb);
+  box-shadow: 0 3px 8px rgb(0 0 0 / .12), 0 3px 1px rgb(0 0 0 / .04);
+  transition: transform .3s var(--ease);
+}
+.seg button {
+  position: relative; min-height: 40px; padding: 0 2px; border: 0; background: none;
+  font-size: var(--f3); color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.seg button.on { font-weight: 600 }
+.seg button + button::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; border-left: .5px solid var(--ter) }
+.seg button.on::before, .seg button.on + button::before { opacity: 0 }
+
+/* ── 提示框 ── */
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; font-size: var(--f3); line-height: 1.4 }
+.banner > .icon { width: 20px; height: 20px; margin-top: 1px }
+.banner-b { display: flex; flex-direction: column; gap: 2px; align-items: flex-start }
+.banner.bad { background: var(--badbg); color: var(--bad) }
+.banner.warn { background: var(--warnbg); color: var(--warn) }
+.banner.ok { background: var(--okbg); color: var(--ok) }
+.banner.info { background: var(--bg); color: var(--mute) }
+.banner.info > .icon { color: var(--pri) }
+.banner-a { min-height: 44px; margin: 2px 0 -10px; padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer }
+.shake { animation: shake .4s }
+@keyframes shake { 20%, 60% { transform: translateX(-6px) } 40%, 80% { transform: translateX(6px) } }
+
+/* 空狀態：置中，32px 灰色圖示加一句 15px 灰字 */
+.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 24px; text-align: center }
+.empty > .icon { width: 32px; height: 32px; color: var(--ter) }
+.empty p { font-size: var(--f3); line-height: 1.4; color: var(--mute); max-width: 26em }
+
+/* 讀取失敗：左邊 3px 紅線的卡片 */
+.errcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--bg); box-shadow: inset 3px 0 0 var(--bad) }
+.errcard-t { font-weight: 600; color: var(--bad) }
+.errcard-m { font-size: var(--f3); line-height: 1.4; color: var(--mute) }
+.errcard .btn { margin-top: 8px }
+
+/* 骨架載入：灰色方塊加流光 */
+.skel-row { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px }
+.skel-row + .skel-row { border-top: .5px solid var(--line) }
+.skel-row span, .skel-title span {
+  display: block; height: 12px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--soft) 0%, var(--soft) 35%, var(--bg2) 50%, var(--soft) 65%, var(--soft) 100%);
+  background-size: 300% 100%; animation: shimmer 1.4s linear infinite;
+}
+.skel-row span:last-child { height: 10px }
+.skel-title { gap: 10px }
+.skel-title span:first-child { width: 60%; height: 32px; border-radius: 8px }
+.skel-title span:last-child { width: 40%; height: 14px }
+@keyframes shimmer { from { background-position: 100% 0 } to { background-position: 0 0 } }
+
+/* ── 底部面板：頂端圓角 14，最高 92%，拉把 36×5，標題置中、右邊「完成」 ── */
+.sheet-wrap {
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-end; justify-content: center;
+  background: rgb(0 0 0 / .32); animation: fade .25s both;
+}
+.sheet {
+  width: 100%; max-width: 640px; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 14px 14px 0 0; background: var(--canvas);
+  display: flex; flex-direction: column; gap: 12px; animation: up .38s var(--ease) both;
+}
+.sheet:focus, .asheet:focus { outline: none }
+.sheet .card { background: var(--bg2) }
+.grab { width: 36px; height: 5px; margin: 0 auto; border-radius: 3px; background: var(--ter) }
+.sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center }
+.sheet-head .link { justify-self: end }
+.sheet-t { font-size: var(--f2); font-weight: 600; text-align: center }
+
+/* 動作選單：上面一塊標題說明＋動作，下面一塊「取消」 */
+.asheet {
+  width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 8px;
+  padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); animation: up .38s var(--ease) both;
+}
+.asheet-card { display: flex; flex-direction: column; border-radius: 14px; background: var(--bg2); overflow: hidden }
+.asheet-head { padding: 14px 16px; text-align: center; font-size: var(--f4); line-height: 1.4; color: var(--mute); border-bottom: .5px solid var(--line) }
+.asheet-t { font-weight: 600 }
+.asheet-m { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; max-height: 40vh; overflow-y: auto; overflow-wrap: anywhere }
+.asheet-btn { min-height: 56px; padding: 8px 16px; line-height: 1.3; border: 0; background: var(--bg2); font-size: var(--f1); cursor: pointer }
+.asheet-btn.pri { color: var(--pri) }
+.asheet-btn.bad { color: var(--bad) }
+.asheet-btn.cancel { color: var(--pri); font-weight: 600 }
+.asheet-btn:active:not(:disabled) { background: var(--press) }
+.asheet-btn:disabled { opacity: .35 }
+
+.sheet-wrap.closing { animation: fade-out .2s both; pointer-events: none }  /* 關閉動畫中按不到 */
+.sheet-wrap.closing > * { animation: down .2s ease-in both }
+@keyframes up { from { transform: translateY(100%) } }
+@keyframes down { to { transform: translateY(100%) } }
+@keyframes fade { from { opacity: 0 } }
+@keyframes fade-out { to { opacity: 0 } }
+
+/* ── 登入頁 ── */
+.login { padding-top: 48px }
+.brand { text-align: center; display: flex; flex-direction: column; align-items: center }
+.brand h1 { font-size: var(--lt); line-height: 1.2; font-weight: 700 }
+.appicon {
+  display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 14px; border-radius: 15px;
+  background: var(--pri); color: var(--on);
+}
+.appicon .icon { width: 34px; height: 34px; stroke-width: 2.4 }
+
+/* ── 判定完成 ── */
+.done { display: flex; flex-direction: column; align-items: center; padding: 24px 0 0; text-align: center }
+.done h1 { font-size: var(--lt); line-height: 1.2; font-weight: 700 }
+.done-mark { display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: 14px; border-radius: 50%; animation: pop-in .45s var(--ease) both }
+.done-mark .icon { width: 38px; height: 38px; stroke-width: 2.6; stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .35s .25s ease-out forwards }
+.done.ok .done-mark { color: var(--ok); background: var(--okbg) }
+.done.warn .done-mark { color: var(--warn); background: var(--warnbg) }
+.done.bad .done-mark { color: var(--bad); background: var(--badbg) }
+@keyframes pop-in { from { transform: scale(.6); opacity: 0 } }
+@keyframes draw { to { stroke-dashoffset: 0 } }
+
+/* 電腦：左右留白 32，內容最寬 720；動作選單置中 */
+/* 橫拿手機時避開瀏海 */
+@supports (padding: max(0px)) {
+  .page { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)) }
+}
+
+/* 電腦版：有資料的頁面最寬 1120px，左邊清單 2/5、右邊明細 3/5，明細往下捲時固定在畫面上 */
+@media (min-width: 960px) {
+  .page.wide { max-width: 1120px }
+  .nav:has(+ .ptr + .page.wide) .nav-in, .nav:has(~ .page.wide) .nav-in { max-width: 1120px }
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  .split { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; align-items: start }
+  .split-r {
+    position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain;
+    border-radius: 12px;
+  }
+  .split-r .detail { padding-bottom: 8px }
+  .item-dc { display: inline }
+  .bar.inline {
+    position: sticky; bottom: 0; left: auto; right: auto; z-index: 2; margin-top: 12px;
+    border: 0; border-radius: 12px; padding: 12px 16px;
+  }
+}
+
+@media (min-width: 700px) {
+  .page, .nav-in { max-width: 720px }
+  .page { padding-left: 32px; padding-right: 32px; padding-top: 16px }
+  .login { padding-top: 96px; max-width: 460px }
+  .sheet-wrap:has(.asheet) { align-items: center }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important }
+  .done-mark .icon { stroke-dashoffset: 0 }
+}

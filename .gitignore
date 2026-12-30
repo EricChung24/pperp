@@ -1,0 +1,12 @@
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+TestResults/
+node_modules/
+web/dist-preview/
+*.tsbuildinfo
+web/dist/
+.env.local
+*.zip

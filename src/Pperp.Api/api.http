@@ -1,0 +1,373 @@
+### =====================================================================
+### PPERP API 範例請求
+### 用法：在 VS Code 裝「REST Client」擴充，或用 Visual Studio 2022 開這個檔案，
+###       每段上面會出現「Send Request」，點一下就送出。
+### 先跑過 database/schema.sql 和 seed.sql，再 dotnet run 啟動 API。
+### 一定要先點第 0 段的四個登入，後面的請求會自動帶上登入拿到的 token。
+### 操作人一律以 token 為準，所以請求內容裡不用（也不能）寫 userId。
+### 每次想重來，就重跑 schema.sql 和 seed.sql。
+### =====================================================================
+
+@host = http://localhost:5080
+
+### 0. 登入：四個角色各登入一次（範例帳號的密碼都是 demo1234）
+# @name loginWarehouse
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "warehouse@example.com", "password": "demo1234" }
+
+### 0. 登入：品檢
+# @name loginQc
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "qc@example.com", "password": "demo1234" }
+
+### 0. 登入：客服
+# @name loginSales
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "sales@example.com", "password": "demo1234" }
+
+### 0. 登入：主管
+# @name loginManager
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "manager@example.com", "password": "demo1234" }
+
+### 1. 收貨：範例資料的 PO8，向代理商訂的 1 捲電容（4,000 顆）
+POST {{host}}/api/receipts
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "poId": 8,
+  "warehouseId": 1,
+  "lines": [
+    { "poLineId": 11, "qty": 1, "supplierLotNo": "M2551B", "trackDateLabel": "2551" }
+  ]
+}
+
+### 2. 上架：把上一步的收貨明細放到 A-01-02（locationId 12）
+###    receiptId、receiptLineId 換成上一步回傳的數字
+POST {{host}}/api/receipts/8/putaway
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "lines": [
+    { "receiptLineId": 14, "locationId": 12 }
+  ]
+}
+
+### 3. 預留：範例資料的 SO4（服飾 M 黑）已經預留過了，這裡示範放掉再重新預留
+POST {{host}}/api/reservations/5/release
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{ "reason": "示範換批" }
+
+### 4. 預留：不指定批，系統自動挑最舊、符合客戶要求的
+POST {{host}}/api/reservations
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{ "soLineId": 5 }
+
+### 5. 預留失敗示範：指定隔離中的批 R-0103（lotId 3），會回 409 LOT_NOT_AVAILABLE
+POST {{host}}/api/reservations
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{ "soLineId": 9, "lotId": 3 }
+
+### 6. 出貨失敗示範：掃錯捲，會回 409 WRONG_LOT
+POST {{host}}/api/shipments
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "soId": 7,
+  "packChecks": { "desiccant": true, "humidity_card": true, "vacuum_seal": true },
+  "lines": [ { "reservationId": 9, "scannedCode": "R-0101" } ]
+}
+
+### 7. 出貨：SO7 星河電子 500 顆，從 R-0102 整捲拆零出貨
+POST {{host}}/api/shipments
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "soId": 7,
+  "carrier": "宅配通",
+  "trackingNo": "T000000099",
+  "packChecks": { "desiccant": true, "humidity_card": true, "vacuum_seal": true },
+  "lines": [ { "reservationId": 9, "scannedCode": "R-0102" } ]
+}
+
+### =====================================================================
+### 檢驗判定：現貨商的貨收進來會先放待檢區，品檢判定後才能上架
+### 黃品檢（qc）負責驗，李主管（manager）負責簽核
+### =====================================================================
+
+### 8. 收貨：PO9 向現貨商買的 1 捲 MCU（2,500 顆），會自動進待檢區 QC
+###    回應裡的 inspectionId 就是下面要判定的那一筆
+POST {{host}}/api/receipts
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "poId": 9,
+  "warehouseId": 1,
+  "lines": [
+    { "poLineId": 12, "qty": 1, "supplierLotNo": "BRK-2540A", "trackDateLabel": "2540" }
+  ]
+}
+
+### 9. 待檢清單：品檢一進來先看這個
+GET {{host}}/api/inspections/pending
+Authorization: Bearer {{loginQc.response.body.$.token}}
+
+### 10. 權限示範：收貨的陳倉管想自己判定，倉管沒有判定權，會回 403 FORBIDDEN
+###     網址裡的 2 換成第 8 步回傳的 inspectionId
+POST {{host}}/api/inspections/2/judge
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "result": "pass",
+  "checklist": { "label": true, "appearance": true, "vacuum": true, "humidity_card": true }
+}
+
+### 11. 判定失敗示範：主管自己判不合格又自己簽，會回 409 SELF_APPROVAL
+POST {{host}}/api/inspections/2/judge
+Authorization: Bearer {{loginManager.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "result": "fail",
+  "checklist": { "label": true, "appearance": true, "vacuum": false, "humidity_card": true },
+  "reason": "真空袋破損",
+  "approverId": 6
+}
+
+### 12. 部分合格：2,500 顆裡 2,000 顆合格，500 顆拆成子批放隔離區（先只隔離，第 16 步再報廢）
+POST {{host}}/api/inspections/2/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "result": "partial",
+  "checklist": { "label": true, "appearance": true, "vacuum": true, "humidity_card": true },
+  "reason": "其中兩盤真空袋破損",
+  "passQtyBase": 2000,
+  "rejectAction": "quarantine",
+  "approverId": 6
+}
+
+### 13. 上架合格的 2,000 顆到防潮儲位 A-01-01（locationId 11）
+###     receiptId、receiptLineId 換成第 8 步回傳的數字
+POST {{host}}/api/receipts/9/putaway
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "lines": [ { "receiptLineId": 15, "locationId": 11 } ]
+}
+
+### =====================================================================
+### 檢驗之後：退貨給供應商、報廢、烘烤後重驗
+### =====================================================================
+
+### 14. 退貨給供應商（第一次只退 1,000 顆）
+###     範例資料的退貨單 RT-20261006-001（returnId 2）：R-0103 疑似仿冒，2,500 顆要退回現貨商
+POST {{host}}/api/returns/2/ship
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "lines": [ { "returnLineId": 1, "qtyBase": 1000 } ],
+  "note": "宅配通 T000000123"
+}
+
+### 15. 退貨給供應商（不帶明細 = 退剩下的 1,500 顆），退貨單變成 shipped
+POST {{host}}/api/returns/2/ship
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{}
+
+### 16. 報廢：第 12 步拆出來的不合格子批（lotId 換成第 12 步拆出的子批，範例是 18）
+###     黃品檢提出、李主管簽核
+POST {{host}}/api/lots/18/scrap
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "approverId": 6,
+  "reason": "真空袋破損，腳位已氧化"
+}
+
+### 17. 報廢失敗示範：可用的批 R-0102（lotId 2）不能直接報廢，會回 409 LOT_NOT_QUARANTINED
+POST {{host}}/api/lots/2/scrap
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{ "approverId": 6, "reason": "不要了" }
+
+### 18. 收貨：PO10 再買 1 捲，進待檢區（回應的 inspectionId 給下一步用）
+POST {{host}}/api/receipts
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "poId": 10,
+  "warehouseId": 1,
+  "lines": [
+    { "poLineId": 13, "qty": 1, "supplierLotNo": "BRK-2541B", "trackDateLabel": "2541" }
+  ]
+}
+
+### 19. 判定「要先烘烤」：濕度卡變色（網址的 3 換成第 18 步的 inspectionId）
+POST {{host}}/api/inspections/3/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "result": "bake",
+  "checklist": { "label": true, "appearance": true, "vacuum": true, "humidity_card": false },
+  "reason": "濕度卡 10% 格變粉紅"
+}
+
+### 20. 烘烤完成：陳倉管登記，批回到待檢，回應裡有新的 inspectionId（lotId 換成第 18 步的）
+POST {{host}}/api/lots/19/bake
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{ "hours": 24, "temperatureC": 125, "note": "烤箱 1 號" }
+
+### 21. 重新判定合格（網址的 4 換成第 20 步的 newInspectionId），之後就能照第 13 步上架
+POST {{host}}/api/inspections/4/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "result": "pass",
+  "checklist": { "label": true, "appearance": true, "vacuum": true, "humidity_card": true }
+}
+
+### =====================================================================
+### 客戶退貨、放行、權限
+### =====================================================================
+
+### 22. 客戶退貨開單（客服）：星河電子退回出貨 1 的 300 顆（R-0102-1，已拆封的拆零小包）
+POST {{host}}/api/customer-returns
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "shipmentId": 1,
+  "reasonCode": "quality",
+  "note": "客戶說上件後焊接不良",
+  "lines": [ { "shipmentLineId": 1, "qtyBase": 300 } ]
+}
+
+### 23. 收回（倉管）：全收，放進收貨區（網址的 3 換成第 22 步的 returnId）
+POST {{host}}/api/customer-returns/3/receive
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{}
+
+### 24. 判定失敗示範：已拆封的拆零小包判可再賣，會回 409 OPENED_SPLIT
+###     returnLineId 換成第 22 步回傳的明細 id
+POST {{host}}/api/customer-returns/3/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "lines": [ { "returnLineId": 3, "disposition": "restock", "toLocationId": 11 } ]
+}
+
+### 25. 判定要烘烤：拆成子批放隔離區，應收扣回 18,000，退貨單結案
+POST {{host}}/api/customer-returns/3/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "lines": [ { "returnLineId": 3, "disposition": "bake" } ]
+}
+
+### 26. 烘烤完成（倉管）：客戶退回的沒有進料檢驗紀錄，烘完放回隔離等放行
+###     lotId 換成第 25 步拆出的子批，範例是 20
+POST {{host}}/api/lots/20/bake
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{ "hours": 24, "temperatureC": 125 }
+
+### 27. 放行（品檢提出、主管簽核）：放回防潮儲位 A-01-01，恢復可用
+POST {{host}}/api/lots/20/release
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "approverId": 6,
+  "reason": "烘烤後外觀與濕度卡正常",
+  "toLocationId": 11
+}
+
+### 28. 再開一張客戶退貨：出貨 2 的行動電源 1 個、手機殼 2 個
+POST {{host}}/api/customer-returns
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "shipmentId": 2,
+  "reasonCode": "damaged",
+  "lines": [
+    { "shipmentLineId": 2, "qtyBase": 1 },
+    { "shipmentLineId": 3, "qtyBase": 2 }
+  ]
+}
+
+### 29. 收回（網址的 4 換成第 28 步的 returnId）
+POST {{host}}/api/customer-returns/4/receive
+Authorization: Bearer {{loginWarehouse.response.body.$.token}}
+Content-Type: application/json
+
+{}
+
+### 30. 判定：行動電源可再賣（放回電池儲位 B-01-02），手機殼報廢（要主管簽核）
+POST {{host}}/api/customer-returns/4/judge
+Authorization: Bearer {{loginQc.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "approverId": 6,
+  "lines": [
+    { "returnLineId": 4, "disposition": "restock", "toLocationId": 14 },
+    { "returnLineId": 5, "disposition": "scrap" }
+  ]
+}
+
+### 31. 權限示範：客服想收貨，會回 403 FORBIDDEN
+POST {{host}}/api/receipts
+Authorization: Bearer {{loginSales.response.body.$.token}}
+Content-Type: application/json
+
+{
+  "poId": 8,
+  "warehouseId": 1,
+  "lines": [ { "poLineId": 11, "qty": 1, "supplierLotNo": "X", "trackDateLabel": "2551" } ]
+}
+
+### 32. 權限示範：沒帶 token，會回 401 UNAUTHORIZED
+GET {{host}}/api/inspections/pending
+
+### 33. 我是誰
+GET {{host}}/api/auth/me
+Authorization: Bearer {{loginManager.response.body.$.token}}
